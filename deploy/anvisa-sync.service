@@ -20,8 +20,14 @@
 [Unit]
 Description=Sincroniza os dados abertos da Anvisa
 Documentation=https://github.com/fabianofilho/anvisa-mcp
-# Sem rede, o sync falha e o timer tenta de novo no dia seguinte.
+# Wants puxa o network-online.target; sem ele, After= sozinho nao espera a rede.
+# Foi o que derrubou a coleta de 06/12/2026: a maquina ligou apos dez dias
+# desligada, o timer (Persistent) disparou antes do DNS subir e o sync morreu.
+Wants=network-online.target
 After=network-online.target
+# Ate 3 tentativas em 30 min antes de desistir ate o proximo disparo do timer.
+StartLimitIntervalSec=1800
+StartLimitBurst=3
 
 [Service]
 Type=oneshot
@@ -30,6 +36,9 @@ ExecStart=%h/.local/bin/uv --directory %h/anvisa-mcp run anvisa-cli sync --publi
 # Download dos CSVs mais uma chamada ao LLM por dispositivo sem veredito. A
 # primeira rodada com 10 anos e --reclassificar leva mais que as seguintes.
 TimeoutStartSec=3600
+# Falha de rede ou do LLM nao pode custar um dia inteiro de coleta.
+Restart=on-failure
+RestartSec=300
 # Nao deixa o sync competir com uso interativo da maquina.
 Nice=10
 IOSchedulingClass=idle
