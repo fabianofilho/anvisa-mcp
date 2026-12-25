@@ -5,6 +5,15 @@ segue [versionamento semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+### Adicionado
+
+- Cartões MCP App nas duas ferramentas, para os clientes que desenham: `consultar_status_medicamento`
+  mostra um cartão por registro (situação Ativo ou Inativo em destaque, número, validade, titular) e
+  `buscar_samd_recentes` mostra a lista de SaMD com o veredito de IA marcado como heurístico. Os
+  recursos são `ui://anvisa-mcp/registro` e `ui://anvisa-mcp/samd`, em HTML único (`text/html;profile=mcp-app`),
+  e cada cartão traz a frase de conferir na fonte oficial. A resposta das ferramentas não mudou: o texto
+  continua completo para quem não desenha cartão. O handshake passa a anunciar `resources`.
+
 ### Alterado
 
 - Connector público movido para `https://mcp.iamed.cc/anvisa/mcp` (25/10/2026): o Tailscale
