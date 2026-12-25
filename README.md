@@ -202,6 +202,20 @@ classifica na hora o que não está no cache e avisa que o veredito não ficou g
 gravar, rode `anvisa-cli classificar`. Assim um cliente stdio apontado para a mesma base de
 um connector não disputa o lock de escrita com ele.
 
+## Cartões (MCP Apps)
+
+Nos clientes que desenham MCP Apps, as duas ferramentas abrem um cartão no lugar do texto cru:
+`consultar_status_medicamento` mostra um cartão por registro, com a situação (Ativo ou Inativo, como
+a fonte entrega) em destaque, e `buscar_samd_recentes` mostra a lista de SaMD, com o veredito de IA
+sempre rotulado como heurístico e "Não classificado" quando o servidor não sabe. O cartão só repete o
+que a resposta já diz e termina com a frase de conferir na fonte oficial da Anvisa. A resposta das
+ferramentas continua completa em texto, então um cliente que não desenha cartão (como a tela do Claude
+Code no celular) perde só o desenho.
+
+Os recursos são `ui://anvisa-mcp/registro` e `ui://anvisa-mcp/samd`. Cada um é um HTML único,
+montado em memória a partir de `src/anvisa_mcp/mcp_server/widgets/` (estilo, marca, ponte com o host e
+o script do cartão), sem build e sem nada buscado de fora, porque o sandbox do host não deixa.
+
 ## Modo connector (servidor HTTP)
 
 Por padrão o servidor fala **stdio**: o cliente sobe o processo na máquina de quem usa.

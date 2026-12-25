@@ -30,6 +30,7 @@ from anvisa_mcp.mcp_server.tools.samd import (
 from anvisa_mcp.mcp_server.tools.samd import (
     buscar_samd_recentes as _buscar_samd_recentes,
 )
+from anvisa_mcp.mcp_server.widgets import MIME_WIDGET, REGISTRO, SAMD, Widget, html_do_widget
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,35 @@ ICONE = [
 
 mcp = MCPServer("anvisa-mcp", version="0.1.0", icons=ICONE)
 
+
+def _meta_do_cartao(widget: Widget) -> dict[str, Any]:
+    """A ferramenta aponta para o cartão que a desenha (MCP Apps). A chave plana é a dos hosts
+    que ainda não leem o objeto `ui`. Quem não desenha cartão ignora e usa o texto da resposta."""
+    return {"ui": {"resourceUri": widget.uri}, "ui/resourceUri": widget.uri}
+
+
+@mcp.resource(
+    REGISTRO.uri,
+    name="registro",
+    title=REGISTRO.titulo,
+    description=REGISTRO.descricao,
+    mime_type=MIME_WIDGET,
+)
+def _cartao_registro() -> str:
+    return html_do_widget(REGISTRO)
+
+
+@mcp.resource(
+    SAMD.uri,
+    name="samd",
+    title=SAMD.titulo,
+    description=SAMD.descricao,
+    mime_type=MIME_WIDGET,
+)
+def _cartao_samd() -> str:
+    return html_do_widget(SAMD)
+
+
 # Tetos dos parâmetros das tools. O connector e publico: sem teto, uma chamada
 # com limite=100000 devolveu a base inteira (21 MB, 31.705 registros) e um
 # cliente em laco vira gigabytes por minuto de resposta.
@@ -54,7 +84,7 @@ LIMITE_MAXIMO = 200
 DIAS_MAXIMO = 3650
 
 
-@mcp.tool(icons=ICONE)
+@mcp.tool(icons=ICONE, meta=_meta_do_cartao(REGISTRO))
 async def consultar_status_medicamento(
     termo: str,
     limite: Annotated[int, Field(ge=1, le=LIMITE_MAXIMO)] = 20,
@@ -91,7 +121,7 @@ async def consultar_status_medicamento(
     )
 
 
-@mcp.tool(icons=ICONE)
+@mcp.tool(icons=ICONE, meta=_meta_do_cartao(SAMD))
 async def buscar_samd_recentes(
     dias: Annotated[int, Field(ge=1, le=DIAS_MAXIMO)] = 90,
     apenas_com_ia: bool = True,
@@ -206,8 +236,8 @@ def _com_limite(app: Any, limite_por_minuto: int, limite_global: int) -> Any:
 def main() -> None:
     """Sobe o servidor MCP. Stdio por padrao; HTTP no modo connector."""
     config = carregar_config()
-    # Este servidor so tem tools. Anunciar prompts e resources faria quem mapeia
-    # o servidor gastar chamadas para descobrir lista vazia.
+    # Este servidor tem tools e os dois cartoes (resources ui://). Prompts nao existem:
+    # anunciar prompts faria quem mapeia o servidor gastar chamadas para descobrir lista vazia.
     esconder_o_que_nao_existe(mcp)
     logging.basicConfig(
         level=getattr(logging, config.log_level.upper(), logging.INFO),
