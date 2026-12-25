@@ -76,10 +76,11 @@ var Ponte = (function () {
         abrirLinkOk = !!(r && r.hostCapabilities && r.hostCapabilities.openLinks);
         aplicarHost(r && r.hostContext, o.aoTema);
         avisar('ui/notifications/initialized');
+        // O tamanho só é avisado depois do initialized, como o App do ext-apps faz.
         avisarTamanho();
+        if (typeof ResizeObserver !== 'undefined') new ResizeObserver(avisarTamanho).observe(document.documentElement);
       })
       .catch(function () { if (o.aoSemHost) o.aoSemHost(); });
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(avisarTamanho).observe(document.documentElement);
   }
   return { iniciar: iniciar, linkSeguro: linkSeguro, abrirLink: abrirLink };
 })();

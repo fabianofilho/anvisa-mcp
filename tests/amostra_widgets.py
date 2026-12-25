@@ -44,6 +44,14 @@ def montar_base(caminho: Path) -> str:
                 date(2020, 1, 31),
                 "Novo",
             ),
+            (
+                "1.0582.0013",
+                "DIPIRONA XAROPE",
+                "Ativo",
+                "LABORATÓRIO QUATRO",
+                hoje + timedelta(days=60),
+                "Genérico",
+            ),
         ]:
             conexao.execute(
                 """
@@ -97,6 +105,6 @@ def montar_base(caminho: Path) -> str:
         # Um registro que a Anvisa tirou da publicação: continua na base, marcado como ausente.
         conexao.execute(
             "UPDATE medicamentos SET atualizado_em = atualizado_em - INTERVAL 2 DAY "
-            "WHERE numero_registro = '1.0582.0011'"
+            "WHERE numero_registro IN ('1.0582.0011', '1.0582.0013')"
         )
     return destino

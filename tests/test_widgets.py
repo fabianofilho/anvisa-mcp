@@ -87,11 +87,12 @@ async def test_ferramenta_continua_devolvendo_o_texto_completo(base: str) -> Non
         texto = resposta.content[0].text
         dado = json.loads(texto)
         assert dado == resposta.structured_content
-        assert dado["total"] == 3 and dado["retornados"] == 3
+        assert dado["total"] == 4 and dado["retornados"] == 4
         assert {r["numero_registro"] for r in dado["resultados"]} == {
             "1.0582.0010",
             "1.0582.0011",
             "1.0582.0012",
+            "1.0582.0013",
         }
 
         resposta = await cliente.call_tool(

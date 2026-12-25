@@ -7,6 +7,10 @@ var raiz = document.getElementById('raiz');
 function selo(r, exemplo) {
   var bruto = (r.situacao || '').trim();
   var s = bruto.toLowerCase();
+  // Registro que saiu da última publicação: o que a base guarda é a situação antiga, então nada de verde.
+  if (!exemplo && r.visto_na_ultima_coleta === false && (s === 'ativo' || s === 'inativo')) {
+    return el('span', 'selo aviso', bruto + ' (não confirmado)');
+  }
   if (!exemplo && s === 'ativo') return el('span', 'selo ok', 'Ativo');
   if (!exemplo && s === 'inativo') return el('span', 'selo ruim', 'Inativo');
   return el('span', 'selo neutro', bruto || 'Situação não informada');
@@ -21,12 +25,12 @@ function cartao(r, exemplo, hoje) {
   var vencido = r.data_situacao && r.data_situacao < hoje;
   var campos = el('div', 'campos');
   [campo('Registro nº', r.numero_registro),
-   campo('Validade do registro', r.data_situacao ? dataBR(r.data_situacao) + (vencido ? ' (data já passou)' : '') : null),
+   campo('Validade do registro', r.data_situacao ? dataBR(r.data_situacao) : null),
    campo('Titular', r.empresa_detentora),
    campo('Princípio ativo', r.principio_ativo),
    campo('Categoria', r.categoria)].forEach(function (n) { if (n) campos.append(n); });
   c.append(campos);
-  if (vencido) { var v = el('span', 'chip ruim', 'Validade vencida'); v.dataset.testid = 'vencida'; c.append(v); }
+  if (vencido) { var v = el('span', 'chip ruim', 'Data de validade vencida'); v.dataset.testid = 'vencida'; c.append(v); }
   if (r.visto_na_ultima_coleta === false) c.append(el('span', 'chip aviso', 'Não apareceu na última publicação da Anvisa: a situação pode estar desatualizada'));
   return c;
 }
