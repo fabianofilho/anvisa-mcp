@@ -45,7 +45,7 @@ function desenhar(d) {
   cab.append(sub);
   raiz.append(cab);
   if (exemplo) raiz.append(faixa('Dados de exemplo: não são registro real da Anvisa. Não use como informação regulatória.', 'aviso'));
-  if (d.aviso) raiz.append(faixa(d.aviso, 'aviso'));
+  if (d.aviso) raiz.append(faixa(avisoParaPessoa(d.aviso, Math.min(lista.length, LIMITE_CARTOES)), 'aviso'));
   var corpo = el('div', 'corpo');
   if (!lista.length) corpo.append(el('div', 'vazio', 'Nenhum registro casa com este termo.'));
   var hoje = hojeISO();

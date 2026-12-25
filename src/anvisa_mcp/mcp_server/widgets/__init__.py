@@ -58,7 +58,7 @@ def _ler(nome: str) -> str:
 def html_do_widget(widget: Widget) -> str:
     """O HTML inteiro do cartão, sem nada que o sandbox precise buscar."""
     estilo = _ler("comum.css").replace("</style", "<\\/style")
-    codigo = "\n".join(_ler(nome) for nome in ("marca.js", "ponte.js", widget.script))
+    codigo = "\n".join(_ler(nome) for nome in ("marca.js", "ponte.js", "avisos.js", widget.script))
     # O script entra dentro de <script>: o parser não pode ver o fechamento nem o comentário.
     codigo = codigo.replace("</script", "<\\/script").replace("<!--", "<\\!--")
     pagina = _ler("pagina.html")
