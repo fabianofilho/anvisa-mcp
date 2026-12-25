@@ -43,7 +43,7 @@ function desenhar(d) {
   cab.append(el('span', 'sub', 'Últimos ' + d.dias + ' dias, Classe III e IV'));
   raiz.append(cab);
   if (d.fonte === 'mock') raiz.append(faixa('Dados de exemplo: não são registro real da Anvisa. Não use como informação regulatória.', 'aviso'));
-  if (d.aviso) raiz.append(faixa(d.aviso, 'aviso'));
+  if (d.aviso) raiz.append(faixa(avisoParaPessoa(d.aviso, (d.resultados || []).length), 'aviso'));
   var lista = d.resultados || [];
   var corpo = el('div', 'corpo');
   if (!lista.length) corpo.append(el('div', 'vazio', d.analisados ? 'Nenhum dos registros analisados passou no filtro. Isso não prova que não existam: veja os números abaixo.' : 'Nenhum registro analisado.'));

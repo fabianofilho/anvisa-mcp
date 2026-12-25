@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +14,7 @@ from mcp import Client
 
 from anvisa_mcp.mcp_server import server
 from anvisa_mcp.mcp_server.capacidades import esconder_o_que_nao_existe
+from anvisa_mcp.mcp_server.tools import medicamentos, samd
 from anvisa_mcp.mcp_server.widgets import LIMITE_BYTES, MIME_WIDGET, REGISTRO, SAMD, html_do_widget
 
 from .amostra_widgets import montar_base
@@ -104,3 +107,59 @@ async def test_ferramenta_continua_devolvendo_o_texto_completo(base: str) -> Non
         assert origens["8.3"] == "nao_classificado", (
             "o que não foi classificado vem como 'não se sabe'"
         )
+
+
+# Nome de campo, parâmetro, comando ou valor de código: nada disso serve a quem lê o cartão.
+TERMO_TECNICO = re.compile(r"'(?:limite|dias|total)'|\w=|\w_\w|anvisa-cli|\bLLM\b|connector|cache")
+AVISOS_FIXOS = [
+    medicamentos.AVISO_AUSENTE_NA_FONTE,
+    medicamentos.AVISO_MOCK,
+    medicamentos.AVISO_BASE_TRAVADA,
+    samd.AVISO_AUSENTE_NA_FONTE,
+    samd.AVISO_MOCK,
+    samd.AVISO_BASE_TRAVADA,
+    samd.AVISO_HEURISTICA,
+    samd.AVISO_FILTRO_SOFTWARE,
+    samd.AVISO_SEM_LLM,
+    f"{samd.AVISO_HEURISTICA} {samd.AVISO_NAO_GRAVADO}",
+]
+precisa_de_node = pytest.mark.skipif(shutil.which("node") is None, reason="sem node nesta máquina")
+
+
+def _para_pessoa(aviso: str, mostrados: int) -> str:
+    """O aviso como o cartão mostra, pela função que vai dentro do HTML."""
+    funcao = (Path(server.__file__).parent / "widgets" / "avisos.js").read_text(encoding="utf-8")
+    argumentos = f"{json.dumps(aviso)}, {mostrados}"
+    script = f"{funcao}\nprocess.stdout.write(avisoParaPessoa({argumentos}));"
+    return subprocess.run(
+        ["node", "-e", script], capture_output=True, text=True, encoding="utf-8", check=True
+    ).stdout
+
+
+@precisa_de_node
+@pytest.mark.parametrize("aviso", AVISOS_FIXOS)
+def test_aviso_do_cartao_nao_fala_com_o_modelo(aviso: str) -> None:
+    texto = _para_pessoa(aviso, 1)
+    assert texto and not TERMO_TECNICO.search(texto), texto
+
+
+@precisa_de_node
+async def test_aviso_de_lista_cortada_vira_frase_para_quem_le(base: str) -> None:
+    async with Client(server.mcp) as cliente:
+        resposta = await cliente.call_tool(
+            "consultar_status_medicamento", {"termo": "dipirona", "limite": 2}
+        )
+        aviso = json.loads(resposta.content[0].text)["aviso"]
+        assert "use 'total'" in aviso, "o modelo continua recebendo a instrução dele"
+        assert "São 4 registros no total, e o cartão mostra os 2 primeiros." in _para_pessoa(
+            aviso, 2
+        )
+        assert "o cartão mostra só o primeiro." in _para_pessoa(aviso, 1)
+        assert not TERMO_TECNICO.search(_para_pessoa(aviso, 2))
+
+        resposta = await cliente.call_tool(
+            "buscar_samd_recentes", {"dias": 90, "apenas_com_ia": False, "limite": 1}
+        )
+        texto = _para_pessoa(json.loads(resposta.content[0].text)["aviso"], 1)
+        assert "mais recentes foram analisados. Para ver os demais, é só pedir." in texto
+        assert not TERMO_TECNICO.search(texto), texto
