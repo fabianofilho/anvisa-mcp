@@ -16,6 +16,9 @@ segue [versionamento semântico](https://semver.org/lang/pt-BR/).
 
 ### Alterado
 
+- Cartão de dispositivos: quando nada foi classificado, ele dizia que os registros ficaram de fora por
+  confiança baixa. Agora diz que falta classificação. A resposta da ferramenta não mudou.
+
 - Connector público movido para `https://mcp.iamed.cc/anvisa/mcp` (25/10/2026): o Tailscale
   Funnel em `debian-f.tailf42a96.ts.net` foi desligado. O host novo chega ao mesmo servidor
   pelo Traefik da VPS, pela tailnet.
