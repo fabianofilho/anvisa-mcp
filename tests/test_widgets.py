@@ -180,7 +180,10 @@ def test_cartao_nao_culpa_a_confianca_pelo_que_nao_foi_classificado() -> None:
     assert "por falta de classificação ou por confiança baixa" in _frase("fraseIndeterminados(60)")
     assert _frase("fraseIndeterminados(1)").startswith("1 ficou de fora")
     vazia = _frase("fraseVazia({analisados: 60, indeterminados: 60})")
-    assert vazia.startswith("Ainda não dá para dizer quais destes registros usam IA")
+    assert vazia == (
+        "O registro público da Anvisa não informa se o produto usa IA, e nenhum dos 60 "
+        "analisados tem classificação confiável. Isso não significa que não usem."
+    )
     parcial = _frase("fraseVazia({analisados: 60, indeterminados: 12})")
     assert parcial.startswith("Nenhum dos registros analisados passou no filtro.")
     assert _frase("fraseVazia({analisados: 0, indeterminados: 0})") == "Nenhum registro analisado."

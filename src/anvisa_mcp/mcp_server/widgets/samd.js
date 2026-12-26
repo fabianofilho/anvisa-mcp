@@ -18,7 +18,7 @@ function fraseIndeterminados(n) {
 
 function fraseVazia(d) {
   if (!d.analisados) return 'Nenhum registro analisado.';
-  if (d.indeterminados === d.analisados) return 'Ainda não dá para dizer quais destes registros usam IA: nenhum dos ' + d.analisados + ' analisados tem classificação confiável.';
+  if (d.indeterminados === d.analisados) return 'O registro público da Anvisa não informa se o produto usa IA, e nenhum dos ' + d.analisados + ' analisados tem classificação confiável. Isso não significa que não usem.';
   return 'Nenhum dos registros analisados passou no filtro. Isso não prova que não existam: veja os números abaixo.';
 }
 
