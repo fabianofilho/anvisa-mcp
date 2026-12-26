@@ -187,3 +187,19 @@ def test_cartao_nao_culpa_a_confianca_pelo_que_nao_foi_classificado() -> None:
     parcial = _frase("fraseVazia({analisados: 60, indeterminados: 12})")
     assert parcial.startswith("Nenhum dos registros analisados passou no filtro.")
     assert _frase("fraseVazia({analisados: 0, indeterminados: 0})") == "Nenhum registro analisado."
+
+
+async def test_toda_ferramenta_tem_titulo_e_a_marca_de_so_leitura() -> None:
+    async with Client(server.mcp) as cliente:
+        ferramentas = (await cliente.list_tools()).tools
+    assert {f.name for f in ferramentas} == set(CARTOES)
+    for f in ferramentas:
+        assert f.title, f.name
+        assert f.annotations is not None and f.annotations.read_only_hint is True, f.name
+        assert f.annotations.destructive_hint is False, f.name
+
+
+@pytest.mark.parametrize("widget", list(CARTOES.values()))
+def test_cartao_mostra_o_recado_do_conector_unico(widget: Any) -> None:
+    """O iamed-mcp responde {"recado": ...} no convite de plano e com a fonte fora do ar."""
+    assert "if (d.recado)" in html_do_widget(widget)

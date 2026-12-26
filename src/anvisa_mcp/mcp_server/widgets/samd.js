@@ -51,6 +51,7 @@ function desenhar(d) {
   raiz.replaceChildren();
   var cab = cabecalho('Dispositivos médicos de IA recentes (Anvisa)');
   if (!d) { raiz.append(cab, el('div', 'vazio', 'Sem dados para mostrar.')); return; }
+  if (d.recado) { raiz.append(cab, recado(d.recado)); return; }
   cab.append(el('span', 'sub', 'Últimos ' + d.dias + ' dias, Classe III e IV'));
   raiz.append(cab);
   if (d.fonte === 'mock') raiz.append(faixa('Dados de exemplo: não são registro real da Anvisa. Não use como informação regulatória.', 'aviso'));
