@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from mcp.server.mcpserver import MCPServer
-from mcp.types import Icon
+from mcp.types import Icon, ToolAnnotations
 from pydantic import Field
 
 from anvisa_mcp.config import Config, carregar_config
@@ -56,6 +56,16 @@ def _meta_do_cartao(widget: Widget) -> dict[str, Any]:
     return {"ui": {"resourceUri": widget.uri}, "ui/resourceUri": widget.uri}
 
 
+# As ferramentas só consultam a base local e não mudam nada. O diretório de conectores do
+# Claude exige título e esta marca em toda ferramenta.
+_SOMENTE_LEITURA = ToolAnnotations(
+    read_only_hint=True,
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=False,
+)
+
+
 @mcp.resource(
     REGISTRO.uri,
     name="registro",
@@ -85,7 +95,12 @@ LIMITE_MAXIMO = 200
 DIAS_MAXIMO = 3650
 
 
-@mcp.tool(icons=ICONE, meta=_meta_do_cartao(REGISTRO))
+@mcp.tool(
+    title="Registro de medicamento na Anvisa",
+    annotations=_SOMENTE_LEITURA,
+    icons=ICONE,
+    meta=_meta_do_cartao(REGISTRO),
+)
 async def consultar_status_medicamento(
     termo: str,
     limite: Annotated[int, Field(ge=1, le=LIMITE_MAXIMO)] = 20,
@@ -122,7 +137,12 @@ async def consultar_status_medicamento(
     )
 
 
-@mcp.tool(icons=ICONE, meta=_meta_do_cartao(SAMD))
+@mcp.tool(
+    title="Dispositivos médicos recentes na Anvisa",
+    annotations=_SOMENTE_LEITURA,
+    icons=ICONE,
+    meta=_meta_do_cartao(SAMD),
+)
 async def buscar_samd_recentes(
     dias: Annotated[int, Field(ge=1, le=DIAS_MAXIMO)] = 90,
     apenas_com_ia: bool = True,

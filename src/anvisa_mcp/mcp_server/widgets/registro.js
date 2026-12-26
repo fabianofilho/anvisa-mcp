@@ -38,6 +38,7 @@ function cartao(r, exemplo, hoje) {
 function desenhar(d) {
   raiz.replaceChildren();
   if (!d) { raiz.append(cabecalho('Registro de medicamento'), el('div', 'vazio', 'Sem dados para mostrar.')); return; }
+  if (d.recado) { raiz.append(cabecalho('Registro de medicamento na Anvisa'), recado(d.recado)); return; }
   var lista = d.resultados || [];
   var exemplo = d.fonte === 'mock';
   var sub = el('span', 'sub', d.termo_consultado ? 'Busca: ' + d.termo_consultado : '');

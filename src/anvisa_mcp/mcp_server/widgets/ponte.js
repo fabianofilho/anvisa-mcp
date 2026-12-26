@@ -130,3 +130,12 @@ function cabecalho(titulo) {
   return h;
 }
 function faixa(texto, tipo) { return el('div', 'faixa ' + (tipo || ''), texto); }
+/** Resposta sem dado, que o conector único do IA.med (iamed-mcp) monta: convite para o plano ou fonte fora do ar. */
+function recado(r) {
+  var c = el('div', 'vazio');
+  c.dataset.testid = 'recado';
+  c.append(el('div', '', r.texto));
+  var a = r.link ? link(r.link, r.rotulo || 'Abrir') : null;
+  if (a) { a.style.display = 'inline-block'; a.style.marginTop = '8px'; c.append(a); }
+  return c;
+}
