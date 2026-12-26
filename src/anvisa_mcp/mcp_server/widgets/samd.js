@@ -59,7 +59,7 @@ function desenhar(d) {
   var lista = d.resultados || [];
   var corpo = el('div', 'corpo');
   if (!lista.length) corpo.append(el('div', 'vazio', fraseVazia(d)));
-  lista.slice(0, LIMITE_ITENS).forEach(function (r) { corpo.append(item(r, d.fonte === 'mock')); });
+  emPartes(corpo, lista.slice(0, LIMITE_ITENS), function (r) { return item(r, d.fonte === 'mock'); });
   raiz.append(corpo);
   var pe = el('div', 'pe');
   pe.append(el('div', 'fonte', FRASE_FONTE));
