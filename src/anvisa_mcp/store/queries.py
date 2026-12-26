@@ -164,24 +164,52 @@ def ultima_coleta(conexao: duckdb.DuckDBPyConnection, tabela: str) -> datetime |
     return valor.astimezone() if valor.tzinfo is None else valor
 
 
-# Termos que indicam que o registro pode ser software. SaMD é raro: dos 1.832
-# registros Classe III/IV do último ano, 13 mencionam software. Sem este filtro,
-# os primeiros N por data são cânulas e parafusos, e a busca por SaMD nunca
-# alcança um candidato, gastando uma chamada de LLM em cada um deles.
+# Termos que indicam que o registro pode ser software, já como expressão regular
+# (sintaxe RE2 do DuckDB). O "\b" antes obriga começo de palavra: sem ele, "CAD"
+# casava dentro de MARCADOR, APLICADOR, LUBRIFICADO e CADEIA, e na base real 226
+# dos 315 candidatos de dez anos só entravam por isso. O "\b" depois exige a
+# palavra inteira e vale só para as siglas: como começo de palavra, "CAD" acharia
+# "CADEIA", e "APP", nomes como "APPLE".
+#
+# SaMD é raro: dos 1.832 registros Classe III/IV do último ano, 13 mencionam
+# software. Sem este filtro, os primeiros N por data são cânulas e parafusos, e
+# a busca por SaMD nunca alcança um candidato, gastando uma chamada de LLM em
+# cada um deles.
 TERMOS_SOFTWARE = (
-    "SOFTWARE",
-    "ALGORITMO",
-    "INTELIG",  # inteligência, intelligent
-    "APRENDIZADO",
-    "MACHINE LEARNING",
-    "APLICATIVO",
-    "APP ",
-    "PROGRAMA DE COMPUTADOR",
-    "CAD",  # computer-aided detection/diagnosis
-    "PROCESSAMENTO DE IMAGEM",
-    "ANALISE DE IMAGEM",
-    "ANÁLISE DE IMAGEM",
+    r"\bSOFTWARE",  # acha "softwares", "software-based"
+    r"\bALGORITMO",
+    r"\bINTELIG",  # inteligência, intelligent
+    r"\bAPRENDIZADO",
+    r"\bMACHINE LEARNING",
+    r"\bAPLICATIVO",
+    r"\bAPP\b",
+    r"\bPROGRAMA DE COMPUTADOR",
+    r"\bCAD(?:\b|\d)",  # computer-aided detection/diagnosis; também CAD4TB, com número colado
+    r"\bPROCESSAMENTO DE IMAGEM",
+    r"\bANALISE DE IMAGEM",
+    r"\bANÁLISE DE IMAGEM",
 )
+
+# Todos os termos num padrão só: a consulta chama regexp_matches uma vez, e não
+# uma por termo. "(?i)" é o "sem diferenciar maiúscula", letra acentuada incluída.
+_PADRAO_SOFTWARE = "(?i)(?:" + "|".join(TERMOS_SOFTWARE) + ")"
+
+
+def _condicao_no_periodo(
+    *, dias: int, classes: tuple[str, ...], apenas_software: bool
+) -> tuple[str, list[Any]]:
+    """A mesma condição na busca e na contagem de dispositivos.
+
+    Se divergirem, o total deixa de descrever o conjunto que foi paginado. Com
+    ``apenas_software``, entra o pré-filtro de software sobre descrição mais
+    nome do produto; o padrão vai por parâmetro, como qualquer outro valor.
+    """
+    condicoes = ["data_registro >= ?", f"classe_risco IN ({', '.join('?' for _ in classes)})"]
+    parametros: list[Any] = [date.today() - timedelta(days=dias), *classes]
+    if apenas_software:
+        condicoes.append("regexp_matches(coalesce(descricao, '') || ' ' || nome_produto, ?)")
+        parametros.append(_PADRAO_SOFTWARE)
+    return " AND ".join(condicoes), parametros
 
 
 def dispositivos_no_periodo(
@@ -199,19 +227,9 @@ def dispositivos_no_periodo(
     sem dizer nenhum desses termos fica de fora. Quem chama precisa dizer isso a
     quem perguntou.
     """
-    corte = date.today() - timedelta(days=dias)
-    marcadores = ", ".join("?" for _ in classes)
-    parametros: list[Any] = [corte, *classes]
-
-    filtro_software = ""
-    if apenas_software:
-        condicoes = " OR ".join(
-            "upper(coalesce(descricao, '') || ' ' || nome_produto) LIKE ?" for _ in TERMOS_SOFTWARE
-        )
-        filtro_software = f"AND ({condicoes})"
-        parametros.extend(f"%{termo}%" for termo in TERMOS_SOFTWARE)
-
-    parametros.append(limite)
+    condicao, parametros = _condicao_no_periodo(
+        dias=dias, classes=classes, apenas_software=apenas_software
+    )
     return _para_dicts(
         conexao.execute(
             f"""
@@ -219,16 +237,14 @@ def dispositivos_no_periodo(
                    situacao, data_registro, descricao,
                    {_visto_na_ultima_coleta("dispositivos_medicos")}
             FROM dispositivos_medicos
-            WHERE data_registro >= ?
-              AND classe_risco IN ({marcadores})
-              {filtro_software}
+            WHERE {condicao}
             -- numero_registro desempata: sem ele, registros com a mesma data
             -- saem em ordem arbitrária e o LIMIT devolve um conjunto diferente
             -- a cada chamada, furando o cache de classificação.
             ORDER BY data_registro DESC, numero_registro
             LIMIT ?
             """,
-            parametros,
+            [*parametros, limite],
         )
     )
 
@@ -247,26 +263,11 @@ def contar_dispositivos_no_periodo(
     os 50 mais recentes". A segunda leitura, tratada como a primeira, vira
     contagem errada de quantos SaMD foram registrados no período.
     """
-    corte = date.today() - timedelta(days=dias)
-    marcadores = ", ".join("?" for _ in classes)
-    parametros: list[Any] = [corte, *classes]
-
-    filtro_software = ""
-    if apenas_software:
-        condicoes = " OR ".join(
-            "upper(coalesce(descricao, '') || ' ' || nome_produto) LIKE ?" for _ in TERMOS_SOFTWARE
-        )
-        filtro_software = f"AND ({condicoes})"
-        parametros.extend(f"%{termo}%" for termo in TERMOS_SOFTWARE)
-
+    condicao, parametros = _condicao_no_periodo(
+        dias=dias, classes=classes, apenas_software=apenas_software
+    )
     linha = conexao.execute(
-        f"""
-        SELECT count(*) FROM dispositivos_medicos
-        WHERE data_registro >= ?
-          AND classe_risco IN ({marcadores})
-          {filtro_software}
-        """,
-        parametros,
+        f"SELECT count(*) FROM dispositivos_medicos WHERE {condicao}", parametros
     ).fetchone()
     return int(linha[0]) if linha else 0
 

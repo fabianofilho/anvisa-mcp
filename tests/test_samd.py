@@ -15,6 +15,7 @@ from anvisa_mcp.mcp_server.tools.samd import buscar_samd_recentes
 from anvisa_mcp.store.db import aplicar_schema, conectar
 from anvisa_mcp.store.queries import (
     classificacao_em_cache,
+    contar_dispositivos_no_periodo,
     dispositivos_no_periodo,
     gravar_classificacao,
 )
@@ -297,6 +298,83 @@ def test_filtro_software_nao_pega_sistema_de_joelho(db: duckdb.DuckDBPyConnectio
         db, numero="1", nome="Sistema de Joelho MOBIO PS", descricao="Nome técnico: prótese"
     )
     assert dispositivos_no_periodo(db, dias=90, apenas_software=True) == []
+
+
+@pytest.mark.parametrize(
+    "nome",
+    [
+        "MARCADOR TUMORAL",
+        "APLICADOR DE CLIPE",
+        "CADEIA LEVE KAPPA",
+        "LUBRIFICADO",
+        "MAPPING",
+    ],
+)
+def test_filtro_software_nao_pega_trecho_de_palavra(
+    db: duckdb.DuckDBPyConnection, nome: str
+) -> None:
+    """Sigla no meio de outra palavra não é software: "CAD" em MARCADOR, "APP" em MAPPING.
+
+    Na base real, 226 dos 315 candidatos de dez anos só entravam por casar no
+    meio de uma palavra.
+    """
+    _inserir_dispositivo(db, numero="1", nome=nome, descricao=f"Nome técnico: {nome.lower()}")
+    assert dispositivos_no_periodo(db, dias=90, apenas_software=True) == []
+
+
+@pytest.mark.parametrize(
+    ("nome", "descricao"),
+    [
+        ("CAD4TB", "Detector de tuberculose"),
+        ("Links CAD/CAM", "Prótese sobre implante"),
+        ("App", "Triagem de lesões de pele"),
+    ],
+)
+def test_filtro_software_pega_sigla_como_palavra_inteira(
+    db: duckdb.DuckDBPyConnection, nome: str, descricao: str
+) -> None:
+    """A sigla basta, mesmo sem "software" na descrição: inteira, ou colada num número."""
+    _inserir_dispositivo(db, numero="1", nome=nome, descricao=descricao)
+    achados = dispositivos_no_periodo(db, dias=90, apenas_software=True)
+    assert [d["nome_produto"] for d in achados] == [nome]
+
+
+@pytest.mark.parametrize(
+    ("nome", "descricao"),
+    [
+        ("Detector de nódulos", "inteligência artificial"),
+        ("Sistema de gestão", "Softwares de imagem"),
+        ("Leitor de exames", "algoritmo inteligente"),
+    ],
+)
+def test_filtro_software_pega_comeco_de_palavra(
+    db: duckdb.DuckDBPyConnection, nome: str, descricao: str
+) -> None:
+    """O que não é sigla continua valendo como começo de palavra, sem olhar caixa."""
+    _inserir_dispositivo(db, numero="1", nome=nome, descricao=descricao)
+    achados = dispositivos_no_periodo(db, dias=90, apenas_software=True)
+    assert [d["nome_produto"] for d in achados] == [nome]
+
+
+@pytest.mark.parametrize("apenas_software", [True, False])
+def test_busca_e_contagem_usam_o_mesmo_filtro(
+    db: duckdb.DuckDBPyConnection, apenas_software: bool
+) -> None:
+    """Se a contagem usar outra condição que a busca, o total deixa de descrever a lista."""
+    for numero, nome in [
+        ("1", "CAD4TB"),
+        ("2", "SOFTWARE X"),
+        ("3", "MARCADOR TUMORAL"),
+        ("4", "PARAFUSO PEDICULAR"),
+    ]:
+        _inserir_dispositivo(db, numero=numero, nome=nome)
+
+    achados = dispositivos_no_periodo(db, dias=90, apenas_software=apenas_software)
+    total = contar_dispositivos_no_periodo(db, dias=90, apenas_software=apenas_software)
+
+    esperados = {"1", "2"} if apenas_software else {"1", "2", "3", "4"}
+    assert {d["numero_registro"] for d in achados} == esperados
+    assert total == len(achados) == len(esperados)
 
 
 @respx.mock

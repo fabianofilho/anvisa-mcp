@@ -32,8 +32,8 @@ def _configurar_log(nivel: str) -> None:
     )
 
 
-# Teto de registros avaliados por rodada de classificação. Com filtro de software,
-# 10 anos de registros Classe III/IV dao cerca de 310 candidatos.
+# Teto de registros avaliados por rodada de classificação. Com o pré-filtro de
+# software, 10 anos de registros Classe III/IV dão cerca de 90 candidatos.
 LIMITE_CLASSIFICACAO = 5000
 
 
