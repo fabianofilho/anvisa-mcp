@@ -114,15 +114,15 @@ async def consultar_status_medicamento(
 
     **Um princípio ativo comum tem centenas de registros**, um por detentor e
     apresentação: "dipirona" casa com 557. A resposta traz `total` (quantos casam
-    na base inteira) e `retornados` (quantos vieram aqui). Quando `truncado` é
-    True, não conte os resultados para dizer quantos existem, use `total`.
+    na base inteira) e `retornados` (quantos vieram aqui). Com `truncado`
+    True, os resultados são só uma parte, e o número que existe é o `total`.
 
     `coletado_em` diz quando a base foi atualizada pela última vez a partir do
     arquivo da Anvisa; acima de 48 horas a resposta traz aviso.
 
     Termo sem correspondência devolve lista vazia. Só quando a base local não
     existe, está vazia ou não pôde ser aberta a resposta vem com dados de exemplo
-    e fonte='mock': nesse caso, não trate como informação regulatória.
+    e fonte='mock', que não são informação regulatória.
 
     Args:
         termo: nome comercial ou princípio ativo (trecho, sem precisar de acento),
@@ -154,7 +154,7 @@ async def buscar_samd_recentes(
     Cada registro traz um veredito sobre uso de IA ou aprendizado de máquina. A
     Anvisa não publica esse campo: a classificação é heurística, feita por um LLM
     local lendo o texto do registro, e cada item traz confiança, justificativa e
-    `origem` do veredito. Não apresente o veredito como fato regulatório.
+    `origem` do veredito. O veredito não é fato regulatório.
 
     O servidor não grava vereditos. No modo connector ele nem chama o LLM: serve
     só o que a coleta diária já classificou (no deploy oficial, os registros dos
