@@ -129,6 +129,24 @@ function cabecalho(titulo) {
   h.append(img, el('span', 'titulo', titulo));
   return h;
 }
+/** Põe a lista em partes: o Claude corta o cartão alto demais na conversa, e 20 itens abertos passam disso.
+ * Mostra os 3 primeiros e um botão que abre mais 5 por toque. */
+function emPartes(corpo, lista, desenharItem) {
+  var vistos = 0;
+  var botao = el('button', 'mais');
+  botao.type = 'button';
+  botao.dataset.testid = 'ver-mais';
+  function abrir(quantos) {
+    lista.slice(vistos, vistos + quantos).forEach(function (r) { corpo.insertBefore(desenharItem(r), botao); });
+    vistos = Math.min(vistos + quantos, lista.length);
+    var faltam = lista.length - vistos;
+    if (!faltam) { botao.remove(); return; }
+    botao.textContent = 'Ver mais ' + Math.min(5, faltam) + (faltam > 5 ? ' de ' + faltam : '');
+  }
+  corpo.append(botao);
+  abrir(3);
+  botao.addEventListener('click', function () { abrir(5); });
+}
 function faixa(texto, tipo) { return el('div', 'faixa ' + (tipo || ''), texto); }
 /** Resposta sem dado, que o conector único do IA.med (iamed-mcp) monta: convite para o plano ou fonte fora do ar. */
 function recado(r) {

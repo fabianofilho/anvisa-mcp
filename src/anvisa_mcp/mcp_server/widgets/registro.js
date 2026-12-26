@@ -50,12 +50,12 @@ function desenhar(d) {
   var corpo = el('div', 'corpo');
   if (!lista.length) corpo.append(el('div', 'vazio', 'Nenhum registro casa com este termo.'));
   var hoje = hojeISO();
-  lista.slice(0, LIMITE_CARTOES).forEach(function (r) { corpo.append(cartao(r, exemplo, hoje)); });
+  emPartes(corpo, lista.slice(0, LIMITE_CARTOES), function (r) { return cartao(r, exemplo, hoje); });
   raiz.append(corpo);
   var pe = el('div', 'pe');
   pe.append(el('div', 'fonte', FRASE_FONTE));
   var n = typeof d.total === 'number' ? d.total : lista.length;
-  var qtd = 'Mostrando ' + Math.min(lista.length, LIMITE_CARTOES) + ' de ' + n + ' registros que casam com o termo.';
+  var qtd = 'O cartão traz ' + Math.min(lista.length, LIMITE_CARTOES) + ' de ' + n + ' registros que casam com o termo.';
   if (lista.length > LIMITE_CARTOES) qtd += ' O texto da resposta traz todos os ' + lista.length + ' retornados.';
   else if (d.truncado) qtd += ' Os demais existem e não estão aqui.';
   pe.append(el('div', '', qtd));

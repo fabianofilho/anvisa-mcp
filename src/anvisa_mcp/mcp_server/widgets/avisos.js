@@ -6,7 +6,7 @@ function avisoParaPessoa(aviso, mostrados) {
   var quantos = mostrados === 1 ? 'só o primeiro' : 'os ' + mostrados + ' primeiros';
   return [
     [/Casaram (\d+) registros e estão aqui .*?aumente 'limite'\./,
-     'São $1 registros no total, e o cartão mostra ' + quantos + '. Para ver mais, é só pedir.'],
+     'São $1 registros no total, e o cartão traz ' + quantos + '. Para ver mais, é só pedir.'],
     [/Havia (\d+) registros candidatos no período e esta chamada analisou os (\d+) mais recentes\..*?reduza 'dias'\./,
      'Há $1 registros no período, e só os $2 mais recentes foram analisados. Para ver os demais, é só pedir.'],
     [/Para varrer todos os dispositivos do período, use apenas_software=False\./,

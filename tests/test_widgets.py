@@ -151,10 +151,8 @@ async def test_aviso_de_lista_cortada_vira_frase_para_quem_le(base: str) -> None
         )
         aviso = json.loads(resposta.content[0].text)["aviso"]
         assert "use 'total'" in aviso, "o modelo continua recebendo a instrução dele"
-        assert "São 4 registros no total, e o cartão mostra os 2 primeiros." in _para_pessoa(
-            aviso, 2
-        )
-        assert "o cartão mostra só o primeiro." in _para_pessoa(aviso, 1)
+        assert "São 4 registros no total, e o cartão traz os 2 primeiros." in _para_pessoa(aviso, 2)
+        assert "o cartão traz só o primeiro." in _para_pessoa(aviso, 1)
         assert not TERMO_TECNICO.search(_para_pessoa(aviso, 2))
 
         resposta = await cliente.call_tool(
@@ -203,3 +201,43 @@ async def test_toda_ferramenta_tem_titulo_e_a_marca_de_so_leitura() -> None:
 def test_cartao_mostra_o_recado_do_conector_unico(widget: Any) -> None:
     """O iamed-mcp responde {"recado": ...} no convite de plano e com a fonte fora do ar."""
     assert "if (d.recado)" in html_do_widget(widget)
+
+
+@precisa_de_node
+def test_lista_longa_abre_em_partes() -> None:
+    """O Claude corta cartão alto demais: 3 à mostra e um botão que abre mais 5."""
+    ponte = (Path(server.__file__).parent / "widgets" / "ponte.js").read_text(encoding="utf-8")
+    funcao = ponte[ponte.index("function emPartes") : ponte.index("function faixa(")]
+    js = (
+        """
+    function no() { return { dataset: {}, filhos: [], ouve: null,
+      append(n) { n.pai = this; this.filhos.push(n); },
+      insertBefore(n, r) { this.filhos.splice(this.filhos.indexOf(r), 0, n); },
+      remove() { this.pai.filhos.splice(this.pai.filhos.indexOf(this), 1); },
+      addEventListener(_t, f) { this.ouve = f; } }; }
+    function el() { return no(); }
+    """
+        + funcao
+        + """
+    function passos(total) {
+      var corpo = no(), visto = [], lista = Array.from({ length: total }, (_, i) => i);
+      emPartes(corpo, lista, function (r) { return { item: r }; });
+      for (;;) {
+        var itens = corpo.filhos.filter((n) => 'item' in n).map((n) => n.item);
+        if (itens.join() !== lista.slice(0, itens.length).join()) throw new Error('fora de ordem');
+        var botao = corpo.filhos.find((n) => !('item' in n));
+        visto.push([itens.length, botao ? botao.textContent : null]);
+        if (!botao) return visto;
+        botao.ouve();
+      }
+    }
+    console.log(JSON.stringify([0, 2, 3, 10].map(passos)));
+    """
+    )
+    saida = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout
+    assert json.loads(saida) == [
+        [[0, None]],
+        [[2, None]],
+        [[3, None]],
+        [[3, "Ver mais 5 de 7"], [8, "Ver mais 2"], [10, None]],
+    ]
