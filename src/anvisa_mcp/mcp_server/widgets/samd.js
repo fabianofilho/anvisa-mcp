@@ -11,6 +11,17 @@ function veredito(c) {
   return el('span', 'selo neutro', 'Sem indício de IA (heurístico)');
 }
 
+/** O servidor soma no mesmo número o que não foi classificado e o que teve confiança baixa: a frase vale para os dois. */
+function fraseIndeterminados(n) {
+  return n + (n === 1 ? ' ficou' : ' ficaram') + ' de fora por falta de classificação ou por confiança baixa: isso não é o mesmo que não usar IA.';
+}
+
+function fraseVazia(d) {
+  if (!d.analisados) return 'Nenhum registro analisado.';
+  if (d.indeterminados === d.analisados) return 'Ainda não dá para dizer quais destes registros usam IA: nenhum dos ' + d.analisados + ' analisados tem classificação confiável.';
+  return 'Nenhum dos registros analisados passou no filtro. Isso não prova que não existam: veja os números abaixo.';
+}
+
 function item(r, exemplo) {
   var c = el('article', 'item');
   c.dataset.testid = 'samd';
@@ -46,7 +57,7 @@ function desenhar(d) {
   if (d.aviso) raiz.append(faixa(avisoParaPessoa(d.aviso, (d.resultados || []).length), 'aviso'));
   var lista = d.resultados || [];
   var corpo = el('div', 'corpo');
-  if (!lista.length) corpo.append(el('div', 'vazio', d.analisados ? 'Nenhum dos registros analisados passou no filtro. Isso não prova que não existam: veja os números abaixo.' : 'Nenhum registro analisado.'));
+  if (!lista.length) corpo.append(el('div', 'vazio', fraseVazia(d)));
   lista.slice(0, LIMITE_ITENS).forEach(function (r) { corpo.append(item(r, d.fonte === 'mock')); });
   raiz.append(corpo);
   var pe = el('div', 'pe');
@@ -54,7 +65,7 @@ function desenhar(d) {
   var t = 'Analisados ' + d.analisados + ' de ' + d.total + ' registros da janela; ' + lista.length + ' na lista.';
   if (d.truncado) t += ' Há registros no período que esta consulta nem olhou.';
   pe.append(el('div', '', t));
-  if (d.indeterminados) pe.append(el('div', '', d.indeterminados + ' ficaram de fora por classificação sem IA com confiança baixa: o texto não permitiu decidir, o que não é o mesmo que não usar IA.'));
+  if (d.indeterminados) pe.append(el('div', '', fraseIndeterminados(d.indeterminados)));
   if (lista.length > LIMITE_ITENS) pe.append(el('div', '', 'O texto da resposta traz todos os ' + lista.length + ' da lista.'));
   if (d.coletado_em) pe.append(el('div', '', 'Base atualizada em ' + dataHoraBR(d.coletado_em) + '.'));
   raiz.append(pe);

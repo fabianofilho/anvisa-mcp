@@ -163,3 +163,24 @@ async def test_aviso_de_lista_cortada_vira_frase_para_quem_le(base: str) -> None
         texto = _para_pessoa(json.loads(resposta.content[0].text)["aviso"], 1)
         assert "mais recentes foram analisados. Para ver os demais, é só pedir." in texto
         assert not TERMO_TECNICO.search(texto), texto
+
+
+def _frase(chamada: str) -> str:
+    """Uma das frases de samd.js, tirada do arquivo que vai dentro do HTML."""
+    js = (Path(server.__file__).parent / "widgets" / "samd.js").read_text(encoding="utf-8")
+    funcoes = re.findall(r"^function frase\w+\(.*?^\}", js, re.DOTALL | re.MULTILINE)
+    script = "\n".join(funcoes) + f"\nprocess.stdout.write({chamada});"
+    return subprocess.run(
+        ["node", "-e", script], capture_output=True, text=True, encoding="utf-8", check=True
+    ).stdout
+
+
+@precisa_de_node
+def test_cartao_nao_culpa_a_confianca_pelo_que_nao_foi_classificado() -> None:
+    assert "por falta de classificação ou por confiança baixa" in _frase("fraseIndeterminados(60)")
+    assert _frase("fraseIndeterminados(1)").startswith("1 ficou de fora")
+    vazia = _frase("fraseVazia({analisados: 60, indeterminados: 60})")
+    assert vazia.startswith("Ainda não dá para dizer quais destes registros usam IA")
+    parcial = _frase("fraseVazia({analisados: 60, indeterminados: 12})")
+    assert parcial.startswith("Nenhum dos registros analisados passou no filtro.")
+    assert _frase("fraseVazia({analisados: 0, indeterminados: 0})") == "Nenhum registro analisado."
