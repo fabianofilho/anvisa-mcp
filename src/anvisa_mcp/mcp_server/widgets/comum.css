@@ -58,4 +58,16 @@ body { font: 14px/1.45 var(--fonte); color: var(--fg); padding: 2px; }
 .mais { min-height: 44px; padding: 10px 14px; border: 0; background: var(--bg); color: var(--ok-fg); font: inherit; font-weight: 600; cursor: pointer; }
 .mais:hover { background: var(--bg2); }
 .mais:focus-visible { outline: 2px solid var(--ok-fg); outline-offset: -3px; }
+.acoes { margin-top: 10px; }
+.corpo + .acoes { margin: 0; padding: 12px 14px; border-top: 1px solid var(--borda); }
+.resumir { width: 100%; min-height: 44px; padding: 10px 14px; border: 0; border-radius: 8px; background: var(--ok-fg); color: var(--bg); font: inherit; font-weight: 600; cursor: pointer; }
+.resumir:disabled { opacity: .7; cursor: default; }
+.resumir:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.artigo { margin-top: 8px; border-left: 3px solid var(--ok-fg); padding-left: 10px; }
+.artigo summary { min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; list-style: none; }
+.artigo summary::-webkit-details-marker { display: none; }
+.artigo summary::after { content: "+"; margin-left: auto; color: var(--fg2); font-size: 18px; }
+.artigo[open] summary::after { content: "\2212"; }
+.artigo summary:focus-visible { outline: 2px solid var(--ok-fg); outline-offset: -2px; }
+.artigo .texto { margin: 0 0 8px; }
 .vazio { padding: 16px 14px; color: var(--fg2); }
