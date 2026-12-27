@@ -4,9 +4,11 @@ var LIMITE_ITENS = 40;
 var raiz = document.getElementById('raiz');
 
 /** usa_ia None, origem nao_classificado ou indisponivel é "não se sabe", nunca "sem IA". */
+function classificado(c) {
+  return !!c && c.usa_ia !== null && c.usa_ia !== undefined && c.origem !== 'nao_classificado' && c.origem !== 'indisponivel';
+}
 function veredito(c) {
-  var sabe = c && c.usa_ia !== null && c.usa_ia !== undefined && c.origem !== 'nao_classificado' && c.origem !== 'indisponivel';
-  if (!sabe) return el('span', 'selo neutro', 'Não classificado');
+  if (!classificado(c)) return el('span', 'selo neutro', 'Não classificado');
   if (c.usa_ia === true) return el('span', 'selo aviso', 'Indício de IA (heurístico)');
   return el('span', 'selo neutro', 'Sem indício de IA (heurístico)');
 }
@@ -20,6 +22,11 @@ function fraseVazia(d) {
   if (!d.analisados) return 'Nenhum registro analisado.';
   if (d.indeterminados === d.analisados) return 'O registro público da Anvisa não informa se o produto usa IA, e nenhum dos ' + d.analisados + ' analisados tem classificação confiável. Isso não significa que não usem.';
   return 'Nenhum dos registros analisados passou no filtro. Isso não prova que não existam: veja os números abaixo.';
+}
+
+function pedidoDeResumo(r) {
+  if (!/^[\d./-]{3,20}$/.test(r.numero_registro || '')) return '';
+  return 'Resuma o dispositivo médico de registro nº ' + r.numero_registro + ' na Anvisa, da lista acima: para que serve, a classe de risco e o que o registro diz ou não diz sobre uso de IA.';
 }
 
 function item(r, exemplo) {
@@ -38,12 +45,15 @@ function item(r, exemplo) {
   ].forEach(function (n) { if (n) campos.append(n); });
   c.append(campos);
   var k = r.classificacao;
-  if (k && k.justificativa) {
+  // Sem classificação, a justificativa é um recado do servidor, não do modelo.
+  if (classificado(k) && k.justificativa) {
     var conf = typeof k.confianca === 'number' ? ' (confiança ' + Math.round(k.confianca * 100) + '%)' : '';
     c.append(el('div', 'texto fraco', 'Justificativa do modelo' + conf + ': ' + k.justificativa));
   }
   if (k && k.evidencia_confere === false) c.append(el('span', 'chip ruim', 'A evidência citada pelo modelo não está no texto do registro: não repasse a justificativa sem conferir'));
   if (r.visto_na_ultima_coleta === false) c.append(el('span', 'chip aviso', 'Não apareceu na última publicação da Anvisa: a situação pode estar desatualizada'));
+  var pedido = exemplo ? null : resumir(pedidoDeResumo(r));
+  if (pedido) c.append(pedido);
   return c;
 }
 

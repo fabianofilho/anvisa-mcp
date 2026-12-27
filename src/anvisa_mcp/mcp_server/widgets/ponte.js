@@ -1,6 +1,6 @@
 /* Ponte mínima das MCP Apps (spec ext-apps, protocolo 2026-01-26), sem dependências.
  * O host é o iframe pai: ui/initialize, ui/notifications/initialized, tool-result, host-context-changed,
- * size-changed e ui/open-link. Nada daqui lê o que o servidor mandou como HTML: só como texto. */
+ * size-changed, ui/open-link e ui/message. Nada daqui lê o que o servidor mandou como HTML: só como texto. */
 var Ponte = (function () {
   var VERSAO = '2026-01-26';
   var pendentes = {};
@@ -64,6 +64,11 @@ var Ponte = (function () {
     ev.preventDefault();
     pedir('ui/open-link', { url: a.href }).catch(function () { /* o host recusou: o href continua ali */ });
   }
+  /** Manda uma mensagem à conversa, como se a pessoa a tivesse escrito. Devolve se o assistente aceitou. */
+  function perguntar(texto) {
+    return pedir('ui/message', { role: 'user', content: [{ type: 'text', text: texto }] })
+      .then(function (r) { return !(r && r.isError); }, function () { return false; });
+  }
   function iniciar(o) {
     ouvintes['ui/notifications/tool-result'] = function (p) { o.aoResultado(dadoDe(p), p); };
     ouvintes['ui/notifications/tool-cancelled'] = function () { if (o.aoCancelar) o.aoCancelar(); };
@@ -82,7 +87,7 @@ var Ponte = (function () {
       })
       .catch(function () { if (o.aoSemHost) o.aoSemHost(); });
   }
-  return { iniciar: iniciar, linkSeguro: linkSeguro, abrirLink: abrirLink };
+  return { iniciar: iniciar, linkSeguro: linkSeguro, abrirLink: abrirLink, perguntar: perguntar, emHost: window.parent !== window };
 })();
 
 /* Funções de desenho comuns: texto só entra como texto. */
@@ -146,6 +151,33 @@ function emPartes(corpo, lista, desenharItem) {
   corpo.append(botao);
   abrir(3);
   botao.addEventListener('click', function () { abrir(5); });
+}
+var ESPERA_DO_PEDIDO = 10000;
+/** Botão "Resumir aqui": pede o resumo na conversa. O pedido vai como fala da pessoa, então quem chama só põe
+ * nele texto fixo e número conferido, nunca nome ou descrição que veio da fonte. Sem resposta em 10 s vale como
+ * recusa, mas uma aceitação tardia (o host pode pedir confirmação) ainda corrige o texto. */
+function resumir(pedido) {
+  if (!pedido || !Ponte.emHost) return null;
+  var linha = el('div', 'acoes');
+  var b = el('button', 'resumir', 'Resumir aqui');
+  var aviso = el('div', 'texto fraco');
+  b.type = 'button';
+  b.dataset.testid = 'resumir';
+  aviso.setAttribute('role', 'status');
+  function fim(aceitou) {
+    b.disabled = aceitou;
+    b.textContent = aceitou ? 'Pedido enviado' : 'Resumir aqui';
+    aviso.textContent = aceitou ? '' : 'O assistente não recebeu o pedido. Escreva na conversa: ' + pedido;
+  }
+  b.addEventListener('click', function () {
+    b.disabled = true;
+    b.textContent = 'Enviando...';
+    aviso.textContent = '';
+    var espera = setTimeout(function () { fim(false); }, ESPERA_DO_PEDIDO);
+    Ponte.perguntar(pedido).then(function (aceitou) { clearTimeout(espera); fim(aceitou); });
+  });
+  linha.append(b, aviso);
+  return linha;
 }
 function faixa(texto, tipo) { return el('div', 'faixa ' + (tipo || ''), texto); }
 /** Resposta sem dado, que o conector único do IA.med (iamed-mcp) monta: convite para o plano ou fonte fora do ar. */

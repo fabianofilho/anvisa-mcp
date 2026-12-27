@@ -35,6 +35,12 @@ function cartao(r, exemplo, hoje) {
   return c;
 }
 
+/** Um pedido para a busca inteira: o cartão de cada registro já mostra tudo o que a base tem dele. */
+function pedidoDeResumo(termo) {
+  if (!/^[\p{L}\d][\p{L}\d .,+-]{1,59}$/u.test(termo || '')) return '';
+  return 'Resuma os registros de "' + termo + '" na Anvisa: quantos estão ativos, de quais empresas e quais vencem primeiro, dizendo o que a base não permite afirmar.';
+}
+
 function desenhar(d) {
   raiz.replaceChildren();
   if (!d) { raiz.append(cabecalho('Registro de medicamento'), el('div', 'vazio', 'Sem dados para mostrar.')); return; }
@@ -52,6 +58,8 @@ function desenhar(d) {
   var hoje = hojeISO();
   emPartes(corpo, lista.slice(0, LIMITE_CARTOES), function (r) { return cartao(r, exemplo, hoje); });
   raiz.append(corpo);
+  var pedido = lista.length && !exemplo ? resumir(pedidoDeResumo(d.termo_consultado)) : null;
+  if (pedido) raiz.append(pedido);
   var pe = el('div', 'pe');
   pe.append(el('div', 'fonte', FRASE_FONTE));
   var n = typeof d.total === 'number' ? d.total : lista.length;
