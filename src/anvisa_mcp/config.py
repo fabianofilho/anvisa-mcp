@@ -88,6 +88,9 @@ class Config(BaseSettings):
     # abre nele: este servidor anuncia a si mesmo como emissor e serve o metadata de
     # servidor de autorização com os endpoints nesse domínio. Vazio = como antes.
     mcp_login_auth_publica: str = Field(default="")
+    # Chave pública Ed25519 (32 bytes em base64url) do servidor do app, que consulta esta base
+    # na checagem do Fellow (servico.py). Não é segredo. Vazia = esse acesso não existe.
+    mcp_servico_chave_publica: str = Field(default="")
     # Só o login usa o Supabase do IA.med: confere o token e lê o plano de quem
     # chama com a chave anon. Sem login, nenhuma das duas é lida.
     supabase_url: str = Field(default="https://iutwiaxeienjhvkvrcul.supabase.co")
