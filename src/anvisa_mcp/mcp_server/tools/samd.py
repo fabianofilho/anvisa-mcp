@@ -13,7 +13,7 @@ import logging
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 from anvisa_mcp.llm.classify_samd import classificar_dispositivo
 from anvisa_mcp.llm.evidencia import verificar as verificar_evidencia
@@ -34,6 +34,10 @@ logger = logging.getLogger(__name__)
 
 Fonte = Literal["duckdb", "mock"]
 OrigemClassificacao = Literal["llm", "cache", "indisponivel", "nao_classificado"]
+
+
+LIMIAR_INDETERMINADO = 0.5
+NAO_SE_SABE = "não se sabe"
 
 
 class ClassificacaoIA(BaseModel):
@@ -57,6 +61,20 @@ class ClassificacaoIA(BaseModel):
         default=True,
         description="Sempre True: vem de LLM lendo texto livre, não de campo oficial da Anvisa",
     )
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description=(
+            "Como dizer o veredito a quem pergunta. Confiança abaixo de 0,5 não sustenta "
+            "nem 'usa IA' nem 'não usa IA'."
+        )
+    )
+    @property
+    def leitura(self) -> str:
+        if self.usa_ia is None:
+            return NAO_SE_SABE
+        if (self.confianca or 0.0) < LIMIAR_INDETERMINADO:
+            return "possível uso de IA, pelo nome" if self.usa_ia else NAO_SE_SABE
+        return "provável uso de IA" if self.usa_ia else "sem indício de IA"
 
 
 class DispositivoSaMD(BaseModel):
@@ -92,9 +110,6 @@ class DispositivoSaMD(BaseModel):
         ),
     )
     classificacao: ClassificacaoIA
-
-
-LIMIAR_INDETERMINADO = 0.5
 
 
 class RespostaSaMD(BaseModel):
@@ -537,17 +552,19 @@ def _finalizar(
         # com esses em silêncio esconderia justamente os casos duvidosos, então
         # eles saem da lista mas entram na contagem. Vale também para o que nem
         # chegou a ser classificado.
-        indeterminados = sum(
-            1
-            for item in itens
-            if not item.classificacao.usa_ia
-            and (
-                item.classificacao.origem in ("nao_classificado", "indisponivel")
-                or (item.classificacao.confianca or 0.0) < LIMIAR_INDETERMINADO
-            )
-        )
+        indeterminados = sum(item.classificacao.leitura == NAO_SE_SABE for item in itens)
         itens = [item for item in itens if item.classificacao.usa_ia]
 
+    duvidosos = sum(
+        bool(item.classificacao.usa_ia)
+        and (item.classificacao.confianca or 0.0) < LIMIAR_INDETERMINADO
+        for item in itens
+    )
+    if duvidosos:
+        aviso = (
+            f"{aviso} {duvidosos} resultado(s) têm confiança abaixo de 0,5: diga 'possível uso "
+            f"de IA, pelo nome', nunca 'usa IA'."
+        )
     if any(not item.visto_na_ultima_coleta for item in itens):
         aviso = f"{aviso} {AVISO_AUSENTE_NA_FONTE}"
 

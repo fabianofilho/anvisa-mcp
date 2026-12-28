@@ -21,6 +21,10 @@ segue [versionamento semântico](https://semver.org/lang/pt-BR/).
 
 ### Alterado
 
+- `buscar_samd_recentes` trata o "sim" duvidoso como já tratava o "não" duvidoso. Cada classificação ganha
+  `leitura`: com confiança abaixo de 0,5, "possível uso de IA, pelo nome" em vez de "usa IA". O aviso da
+  resposta diz quantos estão nesse caso. Os campos que já existiam não mudaram.
+
 - Cartão de dispositivos: quando nada foi classificado, ele dizia que os registros ficaram de fora por
   confiança baixa. Agora diz que falta classificação. A resposta da ferramenta não mudou.
 
