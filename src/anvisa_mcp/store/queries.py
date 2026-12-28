@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -77,6 +78,109 @@ def _condicao_medicamento(termo: str) -> tuple[str, list[Any]]:
     return condicao, parametros
 
 
+# Dose: número (com vírgula ou ponto) que começa a palavra, seguido ou não de
+# unidade e de "por quanto" ("250mg/5ml", "100 ui/ml"). O "(?<!\w)" é o que deixa
+# "b12" em paz: o 12 não começa palavra.
+_DOSE = re.compile(
+    r"(?<!\w)\d+(?:[.,]\d+)?(?:\s*(?:mcg|mg|ml|ui|g|%))?"
+    r"(?:\s*/\s*(?:\d+(?:[.,]\d+)?\s*)?(?:ml|mg|g|dose))?(?!\w)",
+    re.IGNORECASE,
+)
+_SEPARADORES_DE_PALAVRA = re.compile(r"[\s,;/+()]+")
+# "sem" fica de fora: descartá-lo faria "dipirona sem cafeína" achar as que têm cafeína.
+_CONECTIVOS = frozenset({"e", "de", "da", "do", "com"})
+
+
+def _sem_dose(termo: str) -> str:
+    """O termo sem os pedaços de dose ("500 mg", "0,5%", "10mg/ml").
+
+    A base não guarda dose, então "dipirona 500 mg" nunca casa como trecho. A
+    pontuação que sobra sozinha sai junto: a barra de "400/80" não é nome.
+    """
+    return " ".join(p for p in _DOSE.sub(" ", termo).split() if re.search(r"\w", p))
+
+
+def _palavras(termo: str) -> list[str]:
+    """As palavras do termo, sem conectivos (e, de, da, do, com)."""
+    partes = _SEPARADORES_DE_PALAVRA.split(termo)
+    return [p for p in partes if p and p.lower() not in _CONECTIVOS]
+
+
+def _condicao_por_palavras(palavras: list[str]) -> tuple[str, list[Any]]:
+    """Todas as palavras, em qualquer ordem, cada uma no nome ou no princípio ativo.
+
+    Palavra de 3 letras ou mais casa por trecho. Palavra de 1 ou 2 letras só
+    casa inteira: "d" como trecho casaria quase qualquer nome, e "vitamina d"
+    traria a vitamina C.
+    """
+    nome = "strip_accents(lower(nome_produto))"
+    ativo = "strip_accents(lower(coalesce(principio_ativo, '')))"
+    partes: list[str] = []
+    parametros: list[Any] = []
+    for palavra in palavras:
+        if len(palavra) >= 3:
+            padrao = f"%{_escapar_like(palavra)}%"
+            partes.append(
+                f"({nome} LIKE strip_accents(lower(?)) ESCAPE '\\' "
+                f"OR {ativo} LIKE strip_accents(lower(?)) ESCAPE '\\')"
+            )
+        else:
+            padrao = r"\b" + re.escape(palavra) + r"\b"
+            partes.append(
+                f"(regexp_matches({nome}, strip_accents(lower(?))) "
+                f"OR regexp_matches({ativo}, strip_accents(lower(?))))"
+            )
+        parametros.extend([padrao, padrao])
+    return " AND ".join(partes), parametros
+
+
+@dataclass(frozen=True)
+class BuscaMedicamento:
+    """A tentativa de busca que valeu: condição, parâmetros e o que foi procurado."""
+
+    condicao: str
+    parametros: list[Any]
+    procurado: list[str]
+    dose_ignorada: bool
+
+
+def _contar_com(conexao: duckdb.DuckDBPyConnection, condicao: str, parametros: list[Any]) -> int:
+    linha = conexao.execute(
+        f"SELECT count(*) FROM medicamentos WHERE {condicao}", parametros
+    ).fetchone()
+    return int(linha[0]) if linha else 0
+
+
+def resolver_busca(conexao: duckdb.DuckDBPyConnection, termo: str) -> BuscaMedicamento:
+    """Escolhe como buscar: termo inteiro, termo sem dose ou palavras soltas.
+
+    Fica com a primeira tentativa que casa algo. Se nenhuma casar, devolve a
+    do termo inteiro, para o resultado vazio ser o de sempre.
+    """
+    inteiro = termo.strip()
+    condicao, parametros = _condicao_medicamento(termo)
+    primeira = BuscaMedicamento(condicao, parametros, [inteiro], False)
+    if _contar_com(conexao, condicao, parametros) > 0:
+        return primeira
+
+    dose_removida = _DOSE.search(inteiro) is not None
+    sem_dose = _sem_dose(inteiro) if dose_removida else inteiro
+    # Vazio quando o termo era só número (ex.: registro com pontos que não existe):
+    # buscar isso casaria a base inteira.
+    if dose_removida and sem_dose:
+        condicao, parametros = _condicao_medicamento(sem_dose)
+        if _contar_com(conexao, condicao, parametros) > 0:
+            return BuscaMedicamento(condicao, parametros, [sem_dose], True)
+
+    palavras = _palavras(sem_dose)
+    if len(palavras) >= 2:
+        condicao, parametros = _condicao_por_palavras(palavras)
+        if _contar_com(conexao, condicao, parametros) > 0:
+            return BuscaMedicamento(condicao, parametros, palavras, dose_removida)
+
+    return primeira
+
+
 def buscar_medicamentos(
     conexao: duckdb.DuckDBPyConnection,
     termo: str,
@@ -90,7 +194,8 @@ def buscar_medicamentos(
     o status de X" normalmente quer saber do que ainda vale. Depois, nomes mais
     curtos, que tendem a ser o produto em si e não uma apresentação específica.
     """
-    condicao, parametros = _condicao_medicamento(termo)
+    busca = resolver_busca(conexao, termo)
+    condicao, parametros = busca.condicao, busca.parametros
     return _para_dicts(
         conexao.execute(
             f"""
@@ -114,11 +219,8 @@ def contar_medicamentos(conexao: duckdb.DuckDBPyConnection, termo: str) -> int:
     Sem este número, a resposta diz "20 resultados" tanto para um termo com 20
     registros quanto para um com 557, e quem lê conclui que são 20 no país.
     """
-    condicao, parametros = _condicao_medicamento(termo)
-    linha = conexao.execute(
-        f"SELECT count(*) FROM medicamentos WHERE {condicao}", parametros
-    ).fetchone()
-    return int(linha[0]) if linha else 0
+    busca = resolver_busca(conexao, termo)
+    return _contar_com(conexao, busca.condicao, busca.parametros)
 
 
 def total_de_linhas(conexao: duckdb.DuckDBPyConnection, tabela: str) -> int:

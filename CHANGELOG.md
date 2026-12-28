@@ -14,6 +14,11 @@ segue [versionamento semântico](https://semver.org/lang/pt-BR/).
   e cada cartão traz a frase de conferir na fonte oficial. A resposta das ferramentas não mudou: o texto
   continua completo para quem não desenha cartão. O handshake passa a anunciar `resources`.
 
+- `consultar_status_medicamento` aceita várias palavras em qualquer ordem e ignora a dose. Quando o termo
+  inteiro não casa, a busca tenta o termo sem dose (a base não traz dose) e depois as palavras soltas, todas
+  juntas, em qualquer ordem: "amoxicilina clavulanato" acha a associação e "dipirona 500 mg" acha a dipirona.
+  O aviso da resposta diz o que foi procurado de fato. Termo que já casava devolve o mesmo resultado.
+
 ### Alterado
 
 - Cartão de dispositivos: quando nada foi classificado, ele dizia que os registros ficaram de fora por
