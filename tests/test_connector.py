@@ -9,7 +9,9 @@ from typing import Any
 import duckdb
 import pytest
 import respx
+from mcp import Client
 
+from anvisa_mcp.mcp_server import server
 from anvisa_mcp.mcp_server.limite import LimitadorPorOrigem, origem_da_requisicao
 from anvisa_mcp.mcp_server.tools.samd import buscar_samd_recentes
 from anvisa_mcp.store.db import aplicar_schema, conectar
@@ -331,3 +333,42 @@ def test_sdk_diferente_nao_derruba_o_servidor() -> None:
         pass
 
     assert esconder_o_que_nao_existe(Estranho()) == ()
+
+
+# --- base indisponível no serviço público ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("ferramenta", "argumentos"),
+    [("consultar_status_medicamento", {"termo": "dipirona"}), ("buscar_samd_recentes", {})],
+)
+async def test_sem_base_o_servico_publico_da_erro_e_nao_exemplo(
+    ferramenta: str, argumentos: dict[str, str], caminho_db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Registro fictício não pode chegar a um médico como resposta da Anvisa."""
+    monkeypatch.setenv("DUCKDB_PATH", caminho_db)
+    monkeypatch.setenv("TRANSPORTE", "streamable-http")
+    async with Client(server.mcp) as cliente:
+        resposta = await cliente.call_tool(ferramenta, argumentos)
+    assert resposta.is_error
+    assert "não está disponível agora" in resposta.content[0].text
+    assert "EXEMPLO" not in resposta.content[0].text
+
+
+async def test_sem_base_na_propria_maquina_segue_o_exemplo_marcado(
+    caminho_db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DUCKDB_PATH", caminho_db)
+    monkeypatch.setenv("TRANSPORTE", "stdio")
+    async with Client(server.mcp) as cliente:
+        resposta = await cliente.call_tool("consultar_status_medicamento", {"termo": "dipirona"})
+    assert not resposta.is_error
+    assert resposta.structured_content["fonte"] == "mock"
+
+
+async def test_descricao_nao_traz_detalhe_interno() -> None:
+    """O diretório de conectores mostra e avalia este texto."""
+    async with Client(server.mcp) as cliente:
+        for t in (await cliente.list_tools()).tools:
+            for termo in ("LLM", "connector", "deploy", "mock", "cache", "qwen"):
+                assert termo.lower() not in (t.description or "").lower(), (t.name, termo)
