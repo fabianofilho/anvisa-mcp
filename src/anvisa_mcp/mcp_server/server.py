@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import Icon, ToolAnnotations
 from pydantic import Field
 
@@ -96,6 +97,19 @@ LIMITE_MAXIMO = 200
 DIAS_MAXIMO = 3650
 
 
+def _sem_exemplo[R: (RespostaMedicamentos, RespostaSaMD)](resposta: R, config: Config) -> R:
+    """No serviço público, base indisponível é erro: registro fictício não sai daqui.
+
+    O dado de exemplo serve a quem instala na própria máquina e ainda não sincronizou.
+    """
+    if config.modo_connector and resposta.fonte == "mock":
+        raise ToolError(
+            "A base da Anvisa não está disponível agora. Tente de novo em alguns minutos. "
+            "Isto não diz nada sobre o que foi consultado."
+        )
+    return resposta
+
+
 @mcp.tool(
     title="Registro de medicamento na Anvisa",
     annotations=_SOMENTE_LEITURA,
@@ -121,9 +135,8 @@ async def consultar_status_medicamento(
     `coletado_em` diz quando a base foi atualizada pela última vez a partir do
     arquivo da Anvisa; acima de 48 horas a resposta traz aviso.
 
-    Termo sem correspondência devolve lista vazia. Só quando a base local não
-    existe, está vazia ou não pôde ser aberta a resposta vem com dados de exemplo
-    e fonte='mock', que não são informação regulatória.
+    Termo sem correspondência devolve lista vazia. Com a base indisponível, o
+    serviço público devolve erro, que não diz nada sobre o medicamento.
 
     Args:
         termo: nome comercial ou princípio ativo (trecho, sem precisar de acento),
@@ -133,9 +146,10 @@ async def consultar_status_medicamento(
             primeiros.
     """
     config = carregar_config()
-    return await _consultar_status_medicamento(
+    resposta = await _consultar_status_medicamento(
         termo, caminho_db=str(config.duckdb_path), limite=limite
     )
+    return _sem_exemplo(resposta, config)
 
 
 @mcp.tool(
@@ -152,16 +166,14 @@ async def buscar_samd_recentes(
 ) -> RespostaSaMD:
     """Lista dispositivos médicos Classe III/IV registrados recentemente na Anvisa.
 
-    Cada registro traz um veredito sobre uso de IA ou aprendizado de máquina. A
-    Anvisa não publica esse campo: a classificação é heurística, feita por um LLM
-    local lendo o texto do registro, e cada item traz confiança, justificativa e
-    `origem` do veredito. O veredito não é fato regulatório.
+    Cada registro traz uma classificação sobre uso de IA ou aprendizado de máquina.
+    A Anvisa não publica esse campo: a classificação é automática, feita por um
+    modelo de linguagem a partir do texto do registro, e cada item traz confiança,
+    justificativa e `origem`. Ela não é fato regulatório.
 
-    O servidor não grava vereditos. No modo connector ele nem chama o LLM: serve
-    só o que a coleta diária já classificou (no deploy oficial, os registros dos
-    últimos 10 anos que passam no filtro de software). O que não está no cache vem
-    com origem='nao_classificado', que quer dizer "não se sabe", não "sem IA".
-    `coletado_em` diz quando a base foi atualizada pela última vez.
+    Registro ainda não classificado vem com origem='nao_classificado', que quer
+    dizer "não se sabe", não "sem IA". `coletado_em` diz quando a base foi
+    atualizada pela última vez.
 
     Args:
         dias: tamanho da janela, em dias, a contar de hoje (1 a 3650).
@@ -171,12 +183,11 @@ async def buscar_samd_recentes(
             no período que nem foram olhados: a contagem da lista não serve para
             dizer quantos existem.
         apenas_software: quando True, analisa só registros cujo texto sugere software.
-            SaMD é raro no registro (13 de 1.832 registros Classe III/IV do último ano
-            mencionam software), então sem esse filtro a busca gasta as chamadas de LLM
-            em cânulas e parafusos. Desligue para varrer tudo, ao custo de ser lento.
+            Com False, entram todos os dispositivos Classe III/IV do período, em geral
+            sem classificação.
     """
     config = carregar_config()
-    return await _buscar_samd_recentes(
+    resposta = await _buscar_samd_recentes(
         dias=dias,
         apenas_com_ia=apenas_com_ia,
         apenas_software=apenas_software,
@@ -191,6 +202,7 @@ async def buscar_samd_recentes(
         # Em nenhum modo o servidor escreve na base: quem grava e a CLI.
         gravar_cache=False,
     )
+    return _sem_exemplo(resposta, config)
 
 
 def _seguranca_de_transporte(config: Any) -> Any:
