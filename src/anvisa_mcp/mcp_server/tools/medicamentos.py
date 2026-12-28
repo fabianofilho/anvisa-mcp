@@ -14,8 +14,10 @@ from pydantic import BaseModel, Field
 from anvisa_mcp.store.coleta import aviso_de_coleta_antiga
 from anvisa_mcp.store.db import BaseIndisponivel, conectar
 from anvisa_mcp.store.queries import (
+    BuscaMedicamento,
     buscar_medicamentos,
     contar_medicamentos,
+    resolver_busca,
     total_de_linhas,
     ultima_coleta,
 )
@@ -141,6 +143,26 @@ def _filtrar_mock(termo: str) -> list[dict[str, Any]]:
     ] or _MOCK
 
 
+def _aviso_da_busca(busca: BuscaMedicamento, termo: str) -> str | None:
+    """Diz o que foi procurado de fato quando não foi o termo inteiro."""
+    if busca.procurado == [termo]:
+        return None
+    if len(busca.procurado) > 1:
+        palavras = ", ".join(busca.procurado)
+        aviso = (
+            f"Nada casou com '{termo}' do jeito que foi escrito. Procurei registros que "
+            f"tenham todas estas palavras, em qualquer ordem: {palavras}."
+        )
+    else:
+        aviso = (
+            f"Nada casou com '{termo}' do jeito que foi escrito. Procurei por "
+            f"'{busca.procurado[0]}'."
+        )
+    if busca.dose_ignorada:
+        aviso += " A dose ficou de fora porque a base não traz dose."
+    return aviso
+
+
 async def consultar_status_medicamento(
     termo: str,
     *,
@@ -170,12 +192,14 @@ async def consultar_status_medicamento(
     linhas: list[dict[str, Any]] = []
     coletado_em: datetime | None = None
     base_populada = False
+    aviso_da_busca: str | None = None
     try:
         with conectar(caminho_db, somente_leitura=True) as conexao:
             if total_de_linhas(conexao, "medicamentos") > 0:
                 base_populada = True
                 linhas = buscar_medicamentos(conexao, termo, limite=limite)
                 total_na_base = contar_medicamentos(conexao, termo)
+                aviso_da_busca = _aviso_da_busca(resolver_busca(conexao, termo), termo)
                 coletado_em = ultima_coleta(conexao, "medicamentos")
     except FileNotFoundError:
         pass
@@ -201,6 +225,8 @@ async def consultar_status_medicamento(
                 "nome comercial ou do princípio ativo, ou pelo número de registro "
                 "completo. Confira a grafia ou tente só parte do nome."
             )
+        if aviso_da_busca:
+            avisos.append(aviso_da_busca)
         if ausentes:
             avisos.append(AVISO_AUSENTE_NA_FONTE)
         if truncado:

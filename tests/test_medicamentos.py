@@ -11,9 +11,12 @@ from anvisa_mcp.mcp_server.tools.medicamentos import consultar_status_medicament
 from anvisa_mcp.store.coleta import aviso_de_coleta_antiga
 from anvisa_mcp.store.db import aplicar_schema, conectar
 from anvisa_mcp.store.queries import (
+    _palavras,
+    _sem_dose,
     buscar_medicamentos,
     contar_medicamentos,
     numeros_de_registro_candidatos,
+    resolver_busca,
 )
 
 
@@ -347,3 +350,153 @@ def test_coletado_em_serializa_no_formato_que_o_schema_exige(db) -> None:  # typ
     assert quando is not None
     texto = quando.isoformat()
     assert re.search(r"(Z|[+-]\d{2}:\d{2})$", texto), f"sem offset: {texto}"
+
+
+# --- várias palavras, em qualquer ordem, e dose ------------------------------
+
+
+def _popular_associacoes(conexao: duckdb.DuckDBPyConnection) -> None:
+    _inserir(
+        conexao,
+        numero_registro="1",
+        nome_produto="CLAVULIN",
+        principio_ativo="amoxicilina tri-hidratada, clavulanato de potássio",
+    )
+    _inserir(conexao, numero_registro="2", nome_produto="AMOXIL", principio_ativo="amoxicilina")
+    _inserir(
+        conexao,
+        numero_registro="3",
+        nome_produto="DIPIRONA SODICA",
+        principio_ativo="dipirona sódica",
+    )
+    _inserir(
+        conexao, numero_registro="4", nome_produto="VITAMINA C", principio_ativo="ácido ascórbico"
+    )
+    _inserir(
+        conexao, numero_registro="5", nome_produto="VITAMINA D", principio_ativo="colecalciferol"
+    )
+
+
+@pytest.mark.parametrize("termo", ["amoxicilina clavulanato", "clavulanato amoxicilina"])
+def test_duas_palavras_em_qualquer_ordem(termo: str, db: duckdb.DuckDBPyConnection) -> None:
+    _popular_associacoes(db)
+    assert [r["nome_produto"] for r in buscar_medicamentos(db, termo)] == ["CLAVULIN"]
+
+
+@pytest.mark.parametrize(
+    "termo",
+    ["amoxicilina e clavulanato", "amoxicilina + clavulanato", "amoxicilina com clavulanato"],
+)
+def test_conectivo_e_sinal_de_mais_nao_atrapalham(
+    termo: str, db: duckdb.DuckDBPyConnection
+) -> None:
+    _popular_associacoes(db)
+    assert [r["nome_produto"] for r in buscar_medicamentos(db, termo)] == ["CLAVULIN"]
+
+
+@pytest.mark.parametrize("termo", ["dipirona 500 mg", "dipirona 500mg", "dipirona 0,5%"])
+def test_dose_junto_e_separada_e_ignorada(termo: str, db: duckdb.DuckDBPyConnection) -> None:
+    _popular_associacoes(db)
+    assert [r["nome_produto"] for r in buscar_medicamentos(db, termo)] == ["DIPIRONA SODICA"]
+
+
+@pytest.mark.parametrize(
+    ("termo", "limpo"),
+    [
+        ("amoxicilina 250mg/5ml", "amoxicilina"),
+        ("insulina nph 100 ui/ml", "insulina nph"),
+        ("losartana 50/12,5 mg", "losartana"),
+        ("sulfametoxazol 400/80", "sulfametoxazol"),
+        ("losartana + hidroclorotiazida 50 mg + 12,5 mg", "losartana hidroclorotiazida"),
+        ("1.0582.9999", ""),
+    ],
+)
+def test_dose_por_volume_e_dose_dupla_saem_inteiras(termo: str, limpo: str) -> None:
+    """Sobrando a barra ou o "ml", a busca acharia o registro errado ou nenhum."""
+    assert _sem_dose(termo) == limpo
+
+
+def test_sem_nao_e_conectivo(db: duckdb.DuckDBPyConnection) -> None:
+    """Descartar o "sem" faria a busca devolver justamente o que a pessoa não quer."""
+    _inserir(
+        db, numero_registro="1", nome_produto="NEOSALDINA", principio_ativo="dipirona, cafeína"
+    )
+    assert buscar_medicamentos(db, "dipirona sem cafeína") == []
+
+
+def test_dose_e_palavras_juntas(db: duckdb.DuckDBPyConnection) -> None:
+    _popular_associacoes(db)
+    achados = buscar_medicamentos(db, "clavulanato 125 mg amoxicilina 500mg")
+    assert [r["nome_produto"] for r in achados] == ["CLAVULIN"]
+
+
+def test_vitamina_d_nao_casa_com_vitamina_c(db: duckdb.DuckDBPyConnection) -> None:
+    """Palavra de uma letra só casa inteira, e todas as palavras têm que casar."""
+    _popular_associacoes(db)
+    assert [r["nome_produto"] for r in buscar_medicamentos(db, "vitamina d")] == ["VITAMINA D"]
+    assert [r["nome_produto"] for r in buscar_medicamentos(db, "d vitamina")] == ["VITAMINA D"]
+
+
+def test_termo_que_ja_casava_nao_muda(db: duckdb.DuckDBPyConnection) -> None:
+    _popular_associacoes(db)
+    busca = resolver_busca(db, "amoxicilina")
+    assert busca.procurado == ["amoxicilina"]
+    assert busca.dose_ignorada is False
+    assert [r["nome_produto"] for r in buscar_medicamentos(db, "amoxicilina")] == [
+        "AMOXIL",
+        "CLAVULIN",
+    ]
+    assert contar_medicamentos(db, "amoxicilina") == 2
+
+
+@pytest.mark.parametrize("termo", ["%", "100%", "500 mg"])
+def test_so_curinga_ou_so_dose_nao_casa_nada(termo: str, db: duckdb.DuckDBPyConnection) -> None:
+    _popular_associacoes(db)
+    assert buscar_medicamentos(db, termo) == []
+    assert contar_medicamentos(db, termo) == 0
+
+
+@pytest.mark.parametrize(
+    "termo", ["amoxicilina clavulanato", "dipirona 500 mg", "vitamina d", "vitamina"]
+)
+def test_contagem_igual_ao_tamanho_da_busca(termo: str, db: duckdb.DuckDBPyConnection) -> None:
+    _popular_associacoes(db)
+    achados = buscar_medicamentos(db, termo, limite=100)
+    assert achados
+    assert contar_medicamentos(db, termo) == len(achados)
+
+
+def test_sem_dose_deixa_b12_em_paz() -> None:
+    assert _sem_dose("vitamina b12 500 mg") == "vitamina b12"
+    assert _sem_dose("dipirona 10mg/ml") == "dipirona"
+    assert _palavras("Amoxicilina, de Clavulanato;(potássio)/sódio+x") == [
+        "Amoxicilina",
+        "Clavulanato",
+        "potássio",
+        "sódio",
+        "x",
+    ]
+
+
+async def test_aviso_diz_o_que_foi_procurado_nas_palavras(caminho_db: str) -> None:
+    with conectar(caminho_db) as conexao:
+        _popular_associacoes(conexao)
+
+    r = await consultar_status_medicamento("clavulanato amoxicilina", caminho_db=caminho_db)
+
+    assert [x.nome_produto for x in r.resultados] == ["CLAVULIN"]
+    assert r.aviso is not None
+    assert "clavulanato, amoxicilina" in r.aviso
+    assert "dose" not in r.aviso
+
+
+async def test_aviso_diz_que_a_dose_foi_ignorada(caminho_db: str) -> None:
+    with conectar(caminho_db) as conexao:
+        _popular_associacoes(conexao)
+
+    r = await consultar_status_medicamento("dipirona 500 mg", caminho_db=caminho_db)
+
+    assert [x.nome_produto for x in r.resultados] == ["DIPIRONA SODICA"]
+    assert r.aviso is not None
+    assert "'dipirona'" in r.aviso
+    assert "dose ficou de fora" in r.aviso

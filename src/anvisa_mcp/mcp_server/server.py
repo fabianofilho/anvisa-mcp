@@ -127,6 +127,9 @@ async def consultar_status_medicamento(
     da Anvisa publica), número de registro, data de vencimento do registro,
     empresa detentora e categoria.
 
+    Aceita várias palavras em qualquer ordem (ex.: "amoxicilina clavulanato"), e a
+    dose é ignorada, porque a base não traz dose.
+
     **Um princípio ativo comum tem centenas de registros**, um por detentor e
     apresentação: "dipirona" casa com 557. A resposta traz `total` (quantos casam
     na base inteira) e `retornados` (quantos vieram aqui). Com `truncado`
