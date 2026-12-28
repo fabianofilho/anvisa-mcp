@@ -108,6 +108,43 @@ async def test_nao_classificado_nao_vira_sem_ia(caminho_db: str) -> None:
     assert resposta.aviso is not None and "não classifica sob demanda" in resposta.aviso
 
 
+async def test_sim_de_baixa_confianca_vira_possivel(caminho_db: str) -> None:
+    """Um "sim" com confiança 0,2 vale tão pouco quanto um "não" com 0,2: é só possível."""
+    casos = {"8.1": (True, 0.2), "8.2": (True, 0.5), "8.3": (False, 0.2), "8.4": (False, 0.9)}
+    with conectar(caminho_db) as conexao:
+        for numero, (usa_ia, confianca) in casos.items():
+            _dispositivo(conexao, numero, f"PRODUTO {numero}")
+            gravar_classificacao(
+                conexao,
+                numero_registro=numero,
+                usa_ia=usa_ia,
+                confianca=confianca,
+                justificativa="só o nome",
+                modelo=MODELO,
+            )
+
+    async def buscar(apenas_com_ia: bool) -> Any:
+        return await buscar_samd_recentes(
+            dias=90,
+            apenas_com_ia=apenas_com_ia,
+            caminho_db=caminho_db,
+            qwen_endpoint=ENDPOINT,
+            qwen_model=MODELO,
+            permitir_llm=False,
+        )
+
+    todos = (await buscar(False)).model_dump()["resultados"]
+    assert {r["numero_registro"]: r["classificacao"]["leitura"] for r in todos} == {
+        "8.1": "possível uso de IA, pelo nome",
+        "8.2": "provável uso de IA",
+        "8.3": "não se sabe",
+        "8.4": "sem indício de IA",
+    }
+    com_ia = await buscar(True)
+    assert com_ia.retornados == 2 and com_ia.indeterminados == 1
+    assert com_ia.aviso is not None and "1 resultado(s) têm confiança abaixo de 0,5" in com_ia.aviso
+
+
 async def test_modo_connector_nao_escreve_na_base(caminho_db: str) -> None:
     """O DuckDB recusa escritor com leitor aberto: o servidor não pode gravar cache."""
     with conectar(caminho_db) as conexao:

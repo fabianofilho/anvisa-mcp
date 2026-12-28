@@ -184,12 +184,16 @@ IA. `dias` vai de 1 a 3650 e `limite` de 1 a 200. Trecho de uma saída real, de
         "justificativa": "O nome 'CAD4TB' sugere uso de CAD (Computer-Aided Diagnosis) para tuberculose, e o fabricante 'DELFT AI B.V.' indica forte probabilidade de uso de IA, mas a documentação fornecida é insuficiente para confirmar o funcionamento técnico.",
         "evidencia_confere": null,
         "origem": "cache",
-        "heuristica": true
+        "heuristica": true,
+        "leitura": "provável uso de IA"
       }
     }
   ]
 }
 ```
+
+`leitura` é como dizer o veredito: com confiança abaixo de 0,5, um "sim" vira "possível uso de
+IA, pelo nome" e um "não" vira "não se sabe".
 
 `total` é o universo da janela depois do filtro de software, `analisados` é quantos esta
 chamada olhou e `indeterminados` conta os que ficaram de fora por confiança baixa ou por
@@ -401,7 +405,8 @@ trabalho de organização, não faz parte do código.
 **O registro de dispositivos não tem campo de descrição.** O texto que alimenta a
 classificação é nome técnico + nome comercial + fabricante. É pouco. Um produto cujo nome
 não diga o que ele faz será classificado com confiança baixa, e confiança baixa significa
-*"não dá para saber"*, não *"não usa IA"*. Por isso a resposta traz `indeterminados`.
+*"não dá para saber"*, não *"não usa IA"*. Por isso a resposta traz `indeterminados`. O mesmo
+vale para o "sim": com confiança baixa, `leitura` diz só que o uso de IA é possível.
 
 **`apenas_software=True` troca recall por custo.** No último ano há 1.832 registros Classe
 III/IV e só 13 mencionam software. Sem esse pré-filtro por palavra-chave, uma varredura
