@@ -117,7 +117,9 @@ def test_classificar_sem_reclassificar_mantem_os_antigos(ambiente: Path) -> None
     assert _vereditos(ambiente) == [("1", "veredito antigo", None)]
 
 
+@respx.mock
 def test_classificar_sem_base_falha_claro(ambiente: Path) -> None:
+    _llm_no_ar()
     resultado = CliRunner().invoke(app, ["classificar"])
     assert resultado.exit_code == 1
     assert "não existe ou está vazia" in resultado.output
