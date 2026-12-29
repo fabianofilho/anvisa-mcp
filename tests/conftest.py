@@ -24,3 +24,15 @@ def db(tmp_path: Path) -> Iterator[duckdb.DuckDBPyConnection]:
 def caminho_db(tmp_path: Path) -> str:
     """Caminho de um DuckDB que ainda não existe (as tools criam)."""
     return str(tmp_path / "tools.duckdb")
+
+
+@pytest.fixture
+def ambiente(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Ambiente da CLI: base temporária, longe de qualquer .env, e o LLM de teste."""
+    base = tmp_path / "anvisa.duckdb"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DUCKDB_PATH", str(base))
+    monkeypatch.setenv("QWEN_ENDPOINT", "http://llm-de-teste/v1")
+    monkeypatch.setenv("QWEN_MODEL", "modelo-de-teste")
+    monkeypatch.setenv("QWEN_MAX_TENTATIVAS", "1")
+    return base

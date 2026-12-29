@@ -25,7 +25,6 @@ from tests.test_cli import (
     _base_servida,
     _llm_no_ar,
     _vereditos,
-    ambiente,
 )
 
 # O CliRunner só preserva estas sequências quando é chamado com color=True.
@@ -140,6 +139,7 @@ def test_fontes_sem_url_confirmada_diz_como_confirmar(monkeypatch: pytest.Monkey
 
 # --- sync -------------------------------------------------------------------
 
+
 # Sem rotas registradas: se alguma coleta escapar para a rede, o teste falha.
 @respx.mock
 @pytest.mark.parametrize(
@@ -216,9 +216,7 @@ def test_sync_publicar_troca_a_base_e_guarda_a_anterior(
     assert not ambiente.with_name(ambiente.name + ".novo").exists()
 
 
-def _servida_grande_e_coleta_arruinada(
-    monkeypatch: pytest.MonkeyPatch, ambiente: Path
-) -> None:
+def _servida_grande_e_coleta_arruinada(monkeypatch: pytest.MonkeyPatch, ambiente: Path) -> None:
     """Base servida com vinte remédios e uma coleta que, ao rodar, deixa só um."""
     with conectar(ambiente) as conexao:
         conexao.executemany(
@@ -429,9 +427,7 @@ def test_samd_classifica_pelo_llm_sem_gravar_na_base(ambiente: Path) -> None:
 def test_llm_no_ar_responde(ambiente: Path) -> None:
     respx.get(f"{ENDPOINT}/models").mock(return_value=httpx.Response(200, json={"data": []}))
     conversa = respx.post(f"{ENDPOINT}/chat/completions").mock(
-        return_value=httpx.Response(
-            200, json={"choices": [{"message": {"content": "  pronto  "}}]}
-        )
+        return_value=httpx.Response(200, json={"choices": [{"message": {"content": "  pronto  "}}]})
     )
 
     resultado = CliRunner().invoke(cli.app, ["llm"])

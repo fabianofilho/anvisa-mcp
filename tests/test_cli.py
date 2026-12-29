@@ -7,7 +7,6 @@ from pathlib import Path
 
 import duckdb
 import httpx
-import pytest
 import respx
 from typer.testing import CliRunner
 
@@ -16,17 +15,6 @@ from anvisa_mcp.store.db import conectar
 from anvisa_mcp.store.queries import gravar_classificacao
 
 ENDPOINT = "http://llm-de-teste/v1"
-
-
-@pytest.fixture
-def ambiente(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    base = tmp_path / "anvisa.duckdb"
-    monkeypatch.chdir(tmp_path)  # longe de qualquer .env
-    monkeypatch.setenv("DUCKDB_PATH", str(base))
-    monkeypatch.setenv("QWEN_ENDPOINT", ENDPOINT)
-    monkeypatch.setenv("QWEN_MODEL", "modelo-de-teste")
-    monkeypatch.setenv("QWEN_MAX_TENTATIVAS", "1")
-    return base
 
 
 def _base_servida(caminho: Path, *, evidencia: bool | None = None, com_veredito: bool) -> None:
